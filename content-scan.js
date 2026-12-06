@@ -160,9 +160,18 @@ function findBlockAncestor(node) {
     return findAncestor(node, el => BLOCK_TAGS.has(el.nodeName), true);
 }
 
+const RENDERED_MATH_CLASSES = ['MathJax', 'MathJax_Display', 'MathJax_Preview', 'MathJax_SVG', 'MathJax_CHTML', 'katex', 'katex-display'];
+
+function isRenderedMath(element) {
+    if (element.nodeName.startsWith('MJX-')) return true;
+    const classList = element.classList;
+    return !!classList && RENDERED_MATH_CLASSES.some(name => classList.contains(name));
+}
+
 function isFullyExcluded(element, ignoreVisibilityHidden) {
     if (!element || !(element instanceof Element) || !element.isConnected) return true;
     if (INLINE_SKIP_TAGS.has(element.nodeName)) return true;
+    if (isRenderedMath(element)) return true;
     if (element.isContentEditable === true) return true;
     const editableAttr = element.getAttribute('contenteditable');
     if (typeof editableAttr === 'string' && editableAttr.toLowerCase() !== 'false') return true;
