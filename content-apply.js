@@ -370,7 +370,7 @@ function isExcludedFromTextRuns(element) {
 function collectLiveTextRuns(block) {
     const runs = [];
     let runOpen = false;
-    const visitLive = (parent, insideAnchor, insideCitation) => {
+    const visitLive = (parent, insideAnchor) => {
         for (const child of parent.childNodes) {
             if (child.nodeType === Node.TEXT_NODE) {
                 const text = child.textContent;
@@ -388,20 +388,16 @@ function collectLiveTextRuns(block) {
                 runOpen = false;
                 continue;
             }
-            if (insideCitation || isCitationLink(child)) {
-                visitLive(child, insideAnchor, true);
-                continue;
-            }
             if (child.nodeName === 'A' && insideAnchor) {
-                visitLive(child, true, false);
+                visitLive(child, true);
                 continue;
             }
             runOpen = false;
-            visitLive(child, insideAnchor || child.nodeName === 'A', false);
+            visitLive(child, insideAnchor || child.nodeName === 'A');
             runOpen = false;
         }
     };
-    visitLive(block, false, false);
+    visitLive(block, false);
     return runs;
 }
 
@@ -545,12 +541,27 @@ function planSlotWrites(scopes, translated) {
     return writes.length > 0 ? writes : null;
 }
 
+function hasExcludedAncestorWithin(node, block) {
+    for (let element = node.parentElement; element && element !== block; element = element.parentElement) {
+        if (isExcludedFromTextRuns(element)) return true;
+    }
+    return false;
+}
+
+function flattenCitationLinks(block) {
+    const links = Array.from(block.querySelectorAll('a')).filter(link =>
+        isCitationLink(link) && !hasExcludedAncestorWithin(link, block));
+    for (const link of links) link.replaceWith(document.createTextNode(link.textContent || ''));
+    return links.length > 0;
+}
+
 function applyTemplateTextOnly(tu, template) {
     const normalized = normalizeTranslatedTemplate(template, tu.placeholders);
     const parsed = parseTemplateFragment(normalized);
     if (!parsed) return false;
 
     let runs = tu.textRuns;
+    if (flattenCitationLinks(tu.block)) runs = null;
     const runsAreLive = Array.isArray(runs) &&
         runs.every(run => run.nodes.every(node => tu.block.contains(node)));
     if (!runsAreLive) runs = collectLiveTextRuns(tu.block);
