@@ -339,6 +339,31 @@ function collectTranslationUnitsScan() {
     return tus;
 }
 
+const CITATION_LINK_TEXT_RE = /^[\s\d\[\]()（）［］,，、;；\-–—]*$/;
+
+function isInPageFragmentLink(node) {
+    const href = node.getAttribute('href');
+    if (!href) return false;
+    if (href.startsWith('#')) return href.length > 1;
+    try {
+        const url = new URL(href, document.baseURI);
+        return !!url.hash && url.origin === location.origin &&
+            url.pathname === location.pathname && url.search === location.search;
+    } catch (e) {
+        return false;
+    }
+}
+
+function isCitationLink(node) {
+    if (!node || node.nodeName !== 'A') return false;
+    if (!isInPageFragmentLink(node)) return false;
+    if (!CITATION_LINK_TEXT_RE.test(node.textContent || '')) return false;
+    for (const element of node.querySelectorAll('*')) {
+        if (BLOCK_TAGS.has(element.nodeName) || INLINE_SKIP_TAGS.has(element.nodeName) || element.shadowRoot) return false;
+    }
+    return true;
+}
+
 function buildTU(block) {
     const placeholders = [];
     const textRuns = [];
@@ -347,11 +372,13 @@ function buildTU(block) {
     let template = '';
     let hasTranslatableText = false;
     let anchorDepth = 0;
+    let citationDepth = 0;
     let runOpen = false;
     let rebuiltScope = block;
 
     function visit(node) {
         if (node.nodeType === Node.COMMENT_NODE) {
+            if (citationDepth > 0) return;
             commentAnchors.push({ scope: rebuiltScope, node });
             commentAnchorCount++;
             return;
@@ -403,6 +430,13 @@ function buildTU(block) {
             commentAnchors.push({ scope: rebuiltScope, node });
             template += `<s${idx}></s${idx}>`;
             runOpen = false;
+            return;
+        }
+
+        if (citationDepth > 0 || isCitationLink(node)) {
+            citationDepth++;
+            for (const child of node.childNodes) visit(child);
+            citationDepth--;
             return;
         }
 

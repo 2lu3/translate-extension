@@ -370,7 +370,7 @@ function isExcludedFromTextRuns(element) {
 function collectLiveTextRuns(block) {
     const runs = [];
     let runOpen = false;
-    const visitLive = (parent, insideAnchor) => {
+    const visitLive = (parent, insideAnchor, insideCitation) => {
         for (const child of parent.childNodes) {
             if (child.nodeType === Node.TEXT_NODE) {
                 const text = child.textContent;
@@ -388,16 +388,20 @@ function collectLiveTextRuns(block) {
                 runOpen = false;
                 continue;
             }
+            if (insideCitation || isCitationLink(child)) {
+                visitLive(child, insideAnchor, true);
+                continue;
+            }
             if (child.nodeName === 'A' && insideAnchor) {
-                visitLive(child, true);
+                visitLive(child, true, false);
                 continue;
             }
             runOpen = false;
-            visitLive(child, insideAnchor || child.nodeName === 'A');
+            visitLive(child, insideAnchor || child.nodeName === 'A', false);
             runOpen = false;
         }
     };
-    visitLive(block, false);
+    visitLive(block, false, false);
     return runs;
 }
 
